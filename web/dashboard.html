@@ -1,0 +1,387 @@
+<title>M5 Sales Forecast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --paper: #F4F3F7;
+  --surface: #FFFFFF;
+  --ink: #1B1D2A;
+  --muted: #5F6372;
+  --rule: #DCDBE3;
+  --lgb: #3B4CA8;
+  --nn: #C0502E;
+  --blend: #1F8A63;
+  --snaive: #8E979C;
+  --ma28: #A8987C;
+  --state-on: #DEDEE8;
+  --state-off: #EDEDF1;
+  --err-lo: #F5D9A6;
+  --err-hi: #B3312A;
+  --test-band: rgba(59, 76, 168, .07);
+  --good: #1F7A55;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121219; --surface: #1A1A23; --ink: #E6E6EE; --muted: #9A9DAD; --rule: #2B2B37;
+    --lgb: #6878D6; --nn: #D06E48; --blend: #2FA67C; --snaive: #6E787D; --ma28: #8F826D;
+    --state-on: #2C2D3A; --state-off: #1F1F29; --err-lo: #6B4A22; --err-hi: #F2875C;
+    --test-band: rgba(104, 120, 214, .10); --good: #6FC79F;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121219; --surface: #1A1A23; --ink: #E6E6EE; --muted: #9A9DAD; --rule: #2B2B37;
+  --lgb: #6878D6; --nn: #D06E48; --blend: #2FA67C; --snaive: #6E787D; --ma28: #8F826D;
+  --state-on: #2C2D3A; --state-off: #1F1F29; --err-lo: #6B4A22; --err-hi: #F2875C;
+  --test-band: rgba(104, 120, 214, .10); --good: #6FC79F;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 28px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--display); font-stretch: 112%; font-weight: 750; font-size: clamp(26px, 4vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+.lede { margin: 0; max-width: 70ch; color: var(--muted); }
+.stats { display: flex; flex-wrap: wrap; gap: 10px 32px; padding-top: 6px; }
+.stat { display: grid; gap: 0; max-width: 220px; }
+.stat b { font-family: var(--display); font-stretch: 110%; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 18px; min-width: 0; }
+h2 { font-family: var(--display); font-stretch: 108%; font-weight: 650; font-size: 17px; margin: 0; }
+.panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; margin-bottom: 10px; }
+.note { font-size: 13px; color: var(--muted); margin: 0; }
+.main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 20px; }
+@media (max-width: 880px) { .main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  #trace { height: 300px; }
+  #levels { height: 440px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+  .stat b { font-size: 22px; }
+}
+#map { width: 100%; aspect-ratio: 16 / 10; }
+#trace { height: 340px; }
+#levels { height: 300px; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font: 500 13px var(--body); color: var(--ink); background: transparent; border: 1px solid var(--rule);
+  border-radius: 999px; padding: 4px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+}
+.chip[aria-pressed="true"] { border-color: var(--ink); }
+.chip:focus-visible, select:focus-visible, .crumbs button:focus-visible { outline: 2px solid var(--lgb); outline-offset: 2px; }
+.chip i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+.chip[aria-pressed="false"] i { opacity: .35; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 14px; margin-bottom: 8px; }
+.crumbs button { font: 500 14px var(--body); background: none; border: 0; padding: 2px 4px; color: var(--lgb); cursor: pointer; border-radius: 3px; }
+.crumbs button[aria-current="true"] { color: var(--ink); font-family: var(--display); font-stretch: 108%; font-weight: 650; cursor: default; }
+.crumbs .sep { color: var(--muted); }
+.drill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+select { font: 500 13px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; max-width: 100%; }
+.node-scores { font-size: 13px; color: var(--muted); margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+.node-scores b { color: var(--ink); font-weight: 600; }
+.legend-ramp { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.legend-ramp i { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--err-lo), var(--err-hi)); }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 9px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-weight: 600; font-size: 12px; color: var(--muted); letter-spacing: .03em; }
+tr.overall td { font-weight: 600; border-top: 1px solid var(--muted); }
+td.best { font-weight: 650; color: var(--good); }
+td.num { font-family: var(--mono); font-size: 13px; }
+.group { border-left: 1px solid var(--rule); }
+.insight { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 28px; }
+.insight div { font-size: 14px; color: var(--muted); }
+.insight b { display: block; font-family: var(--display); font-stretch: 108%; font-size: 15px; color: var(--ink); font-weight: 650; margin-bottom: 2px; }
+@media (max-width: 760px) { .insight { grid-template-columns: minmax(0, 1fr); } }
+footer { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 40px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 20px; }
+footer h3 { font-family: var(--display); font-stretch: 108%; font-size: 14px; color: var(--ink); margin: 0 0 6px; font-weight: 650; }
+footer ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+footer a { color: var(--lgb); }
+@media (max-width: 700px) { footer { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Walmart M5 data · 10 stores · 28-day unit sales forecast</div>
+    <h1>Four weeks of daily unit sales, from the chain total down to single items</h1>
+    <p class="lede">Forecasts for 30,490 item-store series, made on <span id="origin"></span> for the next 28 days (<span id="test-period"></span>). Higher levels are sums of the item-store forecasts. The headline model was chosen on the 28 days before, so the test window was not used for any decision.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <section class="main">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Error by store</h2>
+        <p class="note">Daily WAPE over the 28 days. Click a store.</p>
+      </div>
+      <div class="controls" id="map-models"></div>
+      <div id="map" role="img" aria-label="Map of California, Texas and Wisconsin with the ten stores coloured by forecast error"></div>
+      <div class="legend-ramp"><span id="ramp-lo"></span><i></i><span id="ramp-hi"></span></div>
+      <p class="note" style="margin-top:6px">Store positions within each state are schematic. M5 does not publish locations.</p>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Actual vs forecast</h2>
+        <p class="note">Units per day. Shaded: test window.</p>
+      </div>
+      <nav class="crumbs" id="crumbs" aria-label="Hierarchy"></nav>
+      <div class="drill" id="drill"></div>
+      <div class="controls" id="toggles" style="margin-bottom:6px"></div>
+      <div id="trace" role="img" aria-label="Daily unit sales and forecasts for the selected node"></div>
+      <p class="node-scores" id="node-scores"></p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Scores by hierarchy level</h2>
+      <p class="note">Test period. Lower is better. Green marks the best model in each row.</p>
+    </div>
+    <div class="table-wrap"><table id="scores"></table></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Error grows as series get smaller</h2>
+      <div class="controls" id="metric"></div>
+    </div>
+    <div id="levels" role="img" aria-label="Forecast error at each aggregation level"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>What this means for ordering</h2></div>
+    <div class="insight" id="insight"></div>
+  </section>
+
+  <footer>
+    <div>
+      <h3>Method</h3>
+      <ul>
+        <li><b>Same weekday last week</b> and the <b>28-day average</b> are the references.</li>
+        <li><b>LightGBM</b>: one global model per forecast week (days 1–7, 8–14, 15–21, 22–28), Tweedie loss, trained on all item-store series. Features: lagged sales, rolling means, price and price changes, weekday, events and SNAP days. Each model only sees sales at least as old as the last day of its week.</li>
+        <li><b>GRU</b>: one encoder-decoder network for all series with a negative-binomial output, DeepAR-style. It reads 16 weeks of sales and the known calendar and prices for the next 28 days. Mean of <span id="n-seeds"></span> training runs.</li>
+        <li>Fitting uses data up to d_1885. Validation is d_1886–d_1913, test is d_1914–d_1941. The test forecast uses the same fitted models with sales up to d_1913 as input.</li>
+        <li>WRMSSE is the official M5 metric: per-series RMSE scaled by the in-sample one-day naive error, weighted by recent dollar sales.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Data and code</h3>
+      <ul>
+        <li>Sales, prices, calendar: <a href="https://www.kaggle.com/competitions/m5-forecasting-accuracy" target="_blank" rel="noopener">M5 Forecasting competition</a> (Walmart), via the <a href="https://github.com/Nixtla/m5-forecasts" target="_blank" rel="noopener">Nixtla mirror</a>. Makridakis, Spiliotis &amp; Assimakopoulos (2022), <i>Int. J. Forecasting</i> 38(4).</li>
+        <li>State boundaries: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>.</li>
+        <li>Code: <a href="https://github.com/ryminhsu/retail-demand-forecast" target="_blank" rel="noopener">github.com/ryminhsu/retail-demand-forecast</a></li>
+        <li>Han Xu, Brisbane</li>
+      </ul>
+    </div>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script>/*DATA*/</script>
+<script>/*GEO*/</script>
+<script>
+(function () {
+  const D = window.M5, N = D.nodes, MODELS = D.models, H0 = D.headline;
+  const state = { node: "total", model: H0, metric: "wape", show: { snaive: true, ma28: false, lgb: true, nn: true, blend: false } };
+  state.show[H0] = true;
+  const DISPLAY = '"Archivo", "Helvetica Neue", Arial, sans-serif', BODY = '"Public Sans", "Helvetica Neue", Arial, sans-serif';
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim();
+  const fmt = (x, d = 1) => x == null ? "–" : x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const DAY = 864e5;
+  const t0 = s => Date.parse(s + "T00:00:00Z");
+  const dstr = (s, o) => new Date(t0(s)).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC", ...o });
+  const STATES = { CA: "California", TX: "Texas", WI: "Wisconsin" };
+
+  echarts.registerMap("us", window.US_GEO);
+  const charts = {};
+  ["map", "trace", "levels"].forEach(id => charts[id] = echarts.init(document.getElementById(id), null, { renderer: "canvas" }));
+  addEventListener("resize", () => { Object.values(charts).forEach(c => c.resize()); drawLevels(); });
+
+  document.getElementById("origin").textContent = dstr(new Date(t0(D.dates.test_start) - DAY).toISOString().slice(0, 10));
+  document.getElementById("test-period").textContent = dstr(D.dates.test_start, { year: undefined }) + " to " + dstr(D.dates.test_end);
+  document.getElementById("n-seeds").textContent = D.seeds;
+
+  // summary strip
+  const O = D.overall, B = D.business, gain = (1 - O[H0].wrmsse / O.snaive.wrmsse) * 100;
+  document.getElementById("stats").innerHTML = [
+    [fmt(O[H0].wrmsse, 3), "WRMSSE, all 12 levels (" + D.labels[H0] + ")"],
+    [fmt(gain, 0) + "%", "lower WRMSSE than same weekday last week"],
+    [fmt(B.weekly_store_dept_wape[H0], 1) + "%", "error on weekly store-department totals"],
+    [fmt(B.top_item_wape_median, 0) + "%", "median daily error, " + B.top_n + " top-selling items"],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+
+  // controls
+  const mk = (parent, id, html, on) => { const b = document.createElement("button"); b.className = "chip"; b.id = id; b.innerHTML = html; b.onclick = on; parent.appendChild(b); };
+  const mapModels = document.getElementById("map-models");
+  ["lgb", "nn", "blend", "snaive"].forEach(m => mk(mapModels, "map-" + m, D.short[m], () => { state.model = m; drawMap(); sync(); }));
+  const toggles = document.getElementById("toggles");
+  MODELS.forEach(m => mk(toggles, "show-" + m, `<i style="background:var(--${m})"></i>${D.short[m]}`, () => { state.show[m] = !state.show[m]; drawTrace(); sync(); }));
+  const metric = document.getElementById("metric");
+  [["wape", "WAPE %"], ["wrmsse", "WRMSSE"]].forEach(([k, l]) => mk(metric, "metric-" + k, l, () => { state.metric = k; drawLevels(); sync(); }));
+  function sync() {
+    ["lgb", "nn", "blend", "snaive"].forEach(m => document.getElementById("map-" + m).setAttribute("aria-pressed", state.model === m));
+    MODELS.forEach(m => document.getElementById("show-" + m).setAttribute("aria-pressed", state.show[m]));
+    ["wape", "wrmsse"].forEach(k => document.getElementById("metric-" + k).setAttribute("aria-pressed", state.metric === k));
+  }
+
+  const axis = () => ({
+    axisLine: { lineStyle: { color: css("rule") } }, axisTick: { show: false },
+    axisLabel: { color: css("muted"), fontFamily: BODY, fontSize: 11 },
+    splitLine: { lineStyle: { color: css("rule"), opacity: .6 } },
+  });
+  const tip = () => ({ backgroundColor: css("surface"), borderColor: css("rule"), textStyle: { color: css("ink"), fontFamily: BODY, fontSize: 12 } });
+
+  function storeOf(key) { let k = key; while (k && N[k].level !== "store") k = N[k].parent; return k; }
+
+  function drawMap() {
+    const S = D.stores, keys = Object.keys(S), vals = keys.map(k => S[k].wape[state.model]);
+    const lo = Math.min(...vals), hi = Math.max(...vals), sel = storeOf(state.node);
+    document.getElementById("ramp-lo").textContent = fmt(lo, 1) + "%";
+    document.getElementById("ramp-hi").textContent = fmt(hi, 1) + "%";
+    const onState = Object.keys(STATES);
+    charts.map.setOption({
+      tooltip: { ...tip(), formatter: p => p.seriesType === "scatter" ? `<b>${p.name.replace("_", " ")}</b>, ${STATES[p.name.slice(0, 2)]}<br>WAPE ${fmt(p.value[2], 2)}% (${D.short[state.model]})` : (STATES[p.name] || p.name) },
+      geo: {
+        map: "us", roam: false, silent: false, aspectScale: 0.8, left: 14, right: 6, top: 10, bottom: 6,
+        itemStyle: { areaColor: css("state-off"), borderColor: css("surface"), borderWidth: 0.8 },
+        emphasis: { disabled: true }, select: { disabled: true }, label: { show: false },
+        regions: onState.map(s => ({ name: s, itemStyle: { areaColor: css("state-on") } })),
+      },
+      visualMap: { show: false, seriesIndex: 0, dimension: 2, min: lo, max: hi, inRange: { color: [css("err-lo"), css("err-hi")] } },
+      series: [{
+        type: "scatter", coordinateSystem: "geo", symbolSize: 17,
+        data: keys.map(k => {
+          const t = (S[k].wape[state.model] - lo) / Math.max(hi - lo, 1e-9);
+          return { name: k, value: [...S[k].xy, S[k].wape[state.model]],
+            label: { color: t > 0.5 ? "#FFFFFF" : "#1B1D2A" },
+            itemStyle: { borderColor: k === sel ? css("ink") : css("surface"), borderWidth: k === sel ? 2.5 : 1.2 } };
+        }),
+        label: { show: true, position: "inside", formatter: p => p.name.slice(3), fontFamily: DISPLAY, fontWeight: 700, fontSize: 10 },
+        emphasis: { scale: 1.3 }, z: 3,
+      }],
+    }, true);
+  }
+  charts.map.on("click", p => {
+    if (p.seriesType === "scatter") select(p.name);
+    else if (STATES[p.name]) select(p.name);
+  });
+
+  function drawCrumbs() {
+    const path = []; let k = state.node;
+    while (k) { path.unshift(k); k = N[k].parent; }
+    const c = document.getElementById("crumbs");
+    c.innerHTML = path.map((k, i) => (i ? '<span class="sep">›</span>' : "") +
+      `<button data-k="${k}" aria-current="${k === state.node}">${N[k].name}</button>`).join("");
+    c.querySelectorAll("button").forEach(b => b.onclick = () => select(b.dataset.k));
+    const kids = N[state.node].children, dr = document.getElementById("drill");
+    const what = { total: "state", state: "store", store: "category", category: "department", department: "top-selling item" }[N[state.node].level];
+    if (!kids.length) { dr.innerHTML = N[state.node].level === "department" ? "No top-300 items in this department." : ""; return; }
+    if (kids.length <= 8) {
+      dr.innerHTML = `<span>Open a ${what}:</span>`;
+      kids.forEach(k => mk(dr, "kid-" + k, N[k].name + ` <span style="color:var(--muted)">${fmt(N[k].wape[H0], 1)}%</span>`, () => select(k)));
+    } else {
+      dr.innerHTML = `<label for="kid-select">Open a ${what} (${kids.length} of the top 300):</label>`;
+      const s = document.createElement("select"); s.id = "kid-select";
+      s.innerHTML = `<option value="">choose…</option>` + kids.map(k => `<option value="${k}">${N[k].name} · ${fmt(N[k].wape[H0], 0)}%</option>`).join("");
+      s.onchange = () => s.value && select(s.value);
+      dr.appendChild(s);
+    }
+  }
+
+  function drawTrace() {
+    const n = N[state.node], item = n.level === "item";
+    const hs = t0(item ? D.dates.hist_start_item : D.dates.hist_start_agg), ts = t0(D.dates.test_start);
+    const dg = item ? 1 : (n.level === "department" ? 1 : 0);
+    const hist = n.hist.map((v, i) => [hs + i * DAY, v]);
+    const act = n.actual.map((v, i) => [ts + i * DAY, v]);
+    const series = [{ name: "Actual", type: "line", data: hist.concat(act), showSymbol: false,
+      lineStyle: { color: css("ink"), width: 1.6 }, itemStyle: { color: css("ink") }, z: 5,
+      markArea: { silent: true, itemStyle: { color: css("test-band") }, data: [[{ xAxis: ts - DAY / 2 }, { xAxis: ts + 27.5 * DAY }]] } }];
+    MODELS.filter(m => state.show[m]).forEach(m => series.push({
+      name: D.short[m], type: "line", data: n.fc[m].map((v, i) => [ts + i * DAY, v]), showSymbol: false,
+      lineStyle: { color: css(m), width: m === H0 ? 2.2 : 1.5, type: m === "snaive" || m === "ma28" ? "dashed" : "solid" }, itemStyle: { color: css(m) },
+    }));
+    const startZoom = item ? hs : ts - 84 * DAY;
+    charts.trace.setOption({
+      animation: false, grid: { left: 56, right: 14, top: 14, bottom: 64 },
+      tooltip: { ...tip(), trigger: "axis", valueFormatter: v => v == null ? "–" : fmt(v, dg) },
+      xAxis: { type: "time", ...axis(), splitLine: { show: false },
+        axisLabel: { ...axis().axisLabel, hideOverlap: true, formatter: { year: "{yyyy}", month: "{MMM}", day: "{d} {MMM}" } } },
+      yAxis: { type: "value", min: item ? 0 : null, scale: !item, ...axis(), axisLabel: { ...axis().axisLabel, formatter: v => v >= 1e4 ? (v / 1e3) + "k" : v } },
+      dataZoom: [
+        { type: "inside", startValue: startZoom, endValue: ts + 27 * DAY },
+        { type: "slider", height: 22, bottom: 8, startValue: startZoom, endValue: ts + 27 * DAY,
+          borderColor: css("rule"), fillerColor: "rgba(120,120,150,.15)", textStyle: { color: css("muted") },
+          labelFormatter: v => new Date(v).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+          dataBackground: { lineStyle: { color: css("muted") }, areaStyle: { color: css("rule") } } },
+      ],
+      series,
+    }, true);
+    const tot = n.actual.reduce((a, b) => a + b, 0);
+    document.getElementById("node-scores").innerHTML =
+      `${fmt(tot, 0)} units sold in the test window. WAPE: ` +
+      MODELS.map(m => `${D.short[m]} <b>${fmt(n.wape[m], 1)}%</b>`).join(" · ");
+  }
+
+  function drawTable() {
+    const cols = [["wrmsse", "WRMSSE", 3], ["wape", "WAPE %", 1]];
+    let h = "<thead><tr><th>Level</th><th>Series</th>" + cols.map(([, l]) => `<th class="group" colspan="${MODELS.length}">${l}</th>`).join("") + "</tr><tr><th></th><th></th>" +
+      cols.map(() => MODELS.map((m, i) => `<th${i === 0 ? ' class="group"' : ""}>${D.short[m]}</th>`).join("")).join("") + "</tr></thead><tbody>";
+    const row = (name, nser, get, cls) => {
+      let r = `<tr class="${cls || ""}"><td>${name}</td><td class="num">${nser}</td>`;
+      cols.forEach(([k, , d]) => {
+        const v = MODELS.map(m => get(m, k)), best = Math.min(...v.filter(x => x != null));
+        MODELS.forEach((m, i) => r += `<td class="num${v[i] === best ? " best" : ""}${i === 0 ? " group" : ""}">${v[i] == null ? "" : fmt(v[i], d)}</td>`);
+      });
+      return r + "</tr>";
+    };
+    D.levels.forEach(L => h += row(L.name, fmt(L.series, 0), (m, k) => L[m][k]));
+    h += row("All 12 levels", "42,840", (m, k) => k === "wrmsse" ? O[m].wrmsse : null, "overall");
+    document.getElementById("scores").innerHTML = h + "</tbody>";
+  }
+
+  function drawLevels() {
+    const L = D.levels, k = state.metric, narrow = charts.levels.getWidth() < 560;
+    const cat = { type: "category", data: L.map(l => l.name), ...axis(), splitLine: { show: false },
+      axisLabel: { ...axis().axisLabel, interval: 0, rotate: narrow ? 0 : 30, fontSize: 10 }, inverse: narrow };
+    const val = { type: "value", ...axis() };
+    charts.levels.setOption({
+      animation: false, grid: narrow ? { left: 118, right: 14, top: 56, bottom: 24 } : { left: 48, right: 14, top: 40, bottom: 76 },
+      legend: { type: "plain", top: 0, left: 0, icon: "roundRect", itemWidth: 12, itemHeight: 3, textStyle: { color: css("muted"), fontFamily: BODY, fontSize: 12 } },
+      tooltip: { ...tip(), trigger: "axis", valueFormatter: v => k === "wape" ? fmt(v, 1) + "%" : fmt(v, 3) },
+      xAxis: narrow ? val : cat,
+      yAxis: narrow ? cat : val,
+      series: MODELS.map(m => ({ name: D.short[m], type: "line", data: L.map(l => l[m][k]), symbol: "circle", symbolSize: 8,
+        lineStyle: { color: css(m), width: m === H0 ? 2.4 : 1.6, type: m === "snaive" || m === "ma28" ? "dashed" : "solid" },
+        itemStyle: { color: css(m), borderColor: css("surface"), borderWidth: 2 } })),
+    }, true);
+  }
+
+  function drawInsight() {
+    const W = B.weekly_store_dept_wape, lv = Object.fromEntries(D.levels.map(l => [l.level, l]));
+    document.getElementById("insight").innerHTML = [
+      ["Order at the level you plan at",
+        `Daily error for the ${D.labels[H0]} is ${fmt(lv.item_store[H0].wape, 0)}% for a single item in a single store, ${fmt(lv.store_department[H0].wape, 1)}% for a store department and ${fmt(lv.total[H0].wape, 1)}% for the chain. Summed to weekly store-department totals it is ${fmt(W[H0], 1)}%, against ${fmt(W.snaive, 1)}% for last week's sales.`],
+      ["Top sellers",
+        `The ${B.top_n} largest item-store series carry ${fmt(B.top_dollar_share, 0)}% of dollar sales. Their median daily error is ${fmt(B.top_item_wape_median, 0)}% (middle half: ${fmt(B.top_item_wape_q[0], 0)} to ${fmt(B.top_item_wape_q[1], 0)}%). Most of that is day-to-day noise that safety stock has to absorb.`],
+      ["Possible stock-outs",
+        `${B.zero_sale_days_forecast_5plus} item-days across ${B.zero_sale_series} top sellers had zero sales while the forecast was 5 units or more. For steady sellers that pattern usually points to an empty shelf rather than to no demand; these days are worth checking against inventory records.`],
+    ].map(([t, s]) => `<div><b>${t}</b>${s}</div>`).join("");
+  }
+
+  function select(k) { state.node = k; drawMap(); drawCrumbs(); drawTrace(); }
+  function drawAll() { drawMap(); drawCrumbs(); drawTrace(); drawTable(); drawLevels(); drawInsight(); sync(); }
+  drawAll();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+  new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>

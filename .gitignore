@@ -1,0 +1,10 @@
+.venv/
+data/
+build/
+results/*.parquet
+results/*.npy
+*.log
+__pycache__/
+.DS_Store
+results/*.npz
+results/info_lgb_es.json
