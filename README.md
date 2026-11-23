@@ -2,8 +2,6 @@
 
 Daily unit sales forecasts, 28 days ahead, for 30,490 item-store series in 10 Walmart stores across California, Texas and Wisconsin. Forecasts are made per item and store and summed up the product and store hierarchy.
 
-**Interactive results:** https://ryminhsu.github.io/retail-demand-forecast/
-
 ![Error by aggregation level](figures/error_by_level.png)
 
 ## The task
